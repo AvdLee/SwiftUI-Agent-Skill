@@ -79,7 +79,7 @@ Section(footer: Text("Changes apply immediately.")) {
 
 - **Always use `.confirmationDialog(_:isPresented:actions:message:)`** instead of `actionSheet(...)`.
 - **Always use `.alert(_:isPresented:actions:message:)`** instead of `alert(isPresented:content:)`.
-- **Always use `.alert(_:isPresented:presenting:actions:message:)`** instead of `alert(item:content:)`. Pass the optional model as `presenting:`.
+- **Use `.alert(_:item:actions:message:)`, `.alert(error:actions:message:)`, or `.confirmationDialog(_:item:titleVisibility:actions:message:)`** when building with the SDK 27 toolchain (back-deploys to iOS 15+) instead of `alert(item:content:)` or pairing `isPresented` with `presenting:`. Keep `.alert(_:isPresented:presenting:actions:message:)` when building with Xcode 26 or earlier.
 
 Both take a title `String`, `isPresented: Binding<Bool>`, an `actions` builder with `Button` items (supporting `role: .destructive` / `.cancel`), and an optional `message` builder:
 
@@ -90,6 +90,18 @@ Both take a title `String`, `isPresented: Binding<Bool>`, an `actions` builder w
 } message: {
     Text("This action cannot be undone.")
 }
+```
+
+### Text
+
+**Always use `Text` string interpolation instead of the `+` operator.** Concatenation with `+` is deprecated because it hardcodes word order and breaks localization across languages.
+
+```swift
+// Modern
+Text("Hello, \(name)!")
+
+// Deprecated
+Text("Hello, ") + Text(name)
 ```
 
 ### Text Input
@@ -108,6 +120,8 @@ TextField("Search", text: $query)
 
 **Always use dedicated accessibility modifiers instead of the generic `accessibility(...)` variants.** Use `.accessibilityLabel()`, `.accessibilityValue()`, `.accessibilityHint()`, `.accessibilityAddTraits()`, `.accessibilityHidden()` instead of `.accessibility(label:)`, `.accessibility(value:)`, etc.
 
+Note: `EnvironmentValues.accessibilityShowButtonShapes` is deprecated in Apple's documentation with no direct SwiftUI replacement documented.
+
 ### Custom Environment / Container Values
 
 **Always use the `@Entry` macro instead of manual `EnvironmentKey` conformance.** The `@Entry` macro was introduced in Xcode 16 and back-deploys to all OS versions.
@@ -121,7 +135,7 @@ extension EnvironmentValues {
 
 ### Previews
 
-**Always use the `#Preview` macro instead of `PreviewProvider`.** The plain macro back-deploys. Layout traits such as `.sizeThatFitsLayout` and `.fixedLayout(width:height:)` require iOS 17+. Choose the device in the Xcode canvas instead of `previewDevice(_:)`.
+**Always use the `#Preview` macro instead of `PreviewProvider`.** The plain macro back-deploys. Layout and orientation traits such as `.sizeThatFitsLayout`, `.fixedLayout(width:height:)`, and `.landscapeLeft` require iOS 17+. Choose the device in the Xcode canvas instead of `previewDevice(_:)`, pass preview names directly to `#Preview("Name")` instead of `previewDisplayName(_:)`, and use `#Preview` with a WidgetKit timeline provider or entries instead of `previewContext(_:)`.
 
 ```swift
 // Modern
@@ -543,7 +557,14 @@ Use the focused topic references for detailed guidance:
 - [`sheet-navigation-patterns.md`](sheet-navigation-patterns.md)
 - [`toolbar-patterns.md`](toolbar-patterns.md)
 
-On iOS 27+, use `toolbarVisibility(_:for: .statusBar)` instead of `statusBarHidden(_:)`. `ToolbarPlacement.statusBar` is iOS-only; on visionOS, remove `statusBarHidden` because it has no effect. The newer `dropDestination(for:isEnabled:action:)` overload is also available on visionOS 26+ (as well as iOS/macOS 26+).
+On iOS 27+, use `toolbarVisibility(_:for: .statusBar)` instead of `statusBarHidden(_:)`, and `toolbarColorScheme(_:for: .statusBar)` to set the preferred status bar color scheme. `ToolbarPlacement.statusBar` is iOS-only; on visionOS, remove `statusBarHidden` because it has no effect. The newer `dropDestination(for:isEnabled:action:)` overload is also available on visionOS 26+ (as well as iOS/macOS 26+).
+
+### Additional SDK 27 and Toolchain Updates
+
+- **Xcode 27 `@State` macro**: `@State` converts to a macro (`State()`) that lazily initializes stored class instances once and back-deploys to iOS 17+. Do not provide both a default value at the `@State` declaration and an assignment in `init`.
+- **Xcode 27 `@ContentBuilder`**: `ContentBuilder` unifies type-specific builders such as `ToolbarContentBuilder` and `CommandsBuilder` and back-deploys to iOS 13+.
+- **`Tab(role: .prominent)`**: Places a dedicated prominent tab at the trailing edge of the tab bar (iOS 27+).
+- **`AsyncImage(request:)` and `asyncImageURLSession(_:)`**: `AsyncImage` supports HTTP caching by default and accepts custom `URLRequest` / `URLSession` configurations (iOS 27+).
 
 ### Additional SDK 27 soft-deprecated families
 
@@ -562,9 +583,9 @@ Other lookup entries from the SDK include:
 - `Stepper` initializers with `onEditingChanged:` before `label:` → `Stepper(value:step:label:onEditingChanged:)`, `Stepper(value:in:step:label:onEditingChanged:)`, and `Stepper(label:onIncrement:onDecrement:onEditingChanged:)`
 - `SecureField` initializers with `onCommit:` → `SecureField(_:text:)` plus `onSubmit(of:_:)`
 - `Section.collapsible(_:)` → a standard `Section` initializer (collapsibility is no longer enabled by that modifier)
-- string-type paste/drop APIs (`PasteButton`, `onPasteCommand`, `onInsert`, and `DropInfo.hasItemsConforming`) → UTType-based APIs
+- string-type paste/drop APIs (`PasteButton`, `onPasteCommand`, `onInsert`, `onDrop(of:delegate:)`, `onDrop(of:isTargeted:perform:)`, and `DropInfo.hasItemsConforming`) → UTType-based APIs
 
-Platform-specific entries include `CarouselTabViewStyle` → `VerticalTabViewStyle` and `listRowPlatterColor(_:)` → `listItemTint(_:)` on watchOS, `ControlActiveState` → `appearsActive` on macOS, and `SurroundingsEffect.systemDark` → `.dark` on visionOS.
+Platform-specific entries include `CarouselTabViewStyle` → `VerticalTabViewStyle`, `listRowPlatterColor(_:)` → `listItemTint(_:)`, and `complicationForeground()` / `complicationRenderingMode` → WidgetKit (watchOS 9+) on watchOS, `ControlActiveState` → `appearsActive` on macOS, and `SurroundingsEffect.systemDark` → `.dark` on visionOS.
 
 Search this file's lookup table when migrating an API that the 27 SDK marks soft-deprecated. Do not introduce unrelated migrations during feature work; follow [`soft-deprecation.md`](soft-deprecation.md).
 
@@ -599,10 +620,16 @@ These APIs are from the beta iOS 27.1 SDK. Gate runtime use with `#available(iOS
 | `frame()` (no arguments) | `frame(width:height:alignment:)` or the min/ideal/max overload | iOS 15+ |
 | `actionSheet(...)` | `confirmationDialog(...)` | iOS 15+ |
 | `alert(isPresented:content:)` | `alert(_:isPresented:actions:message:)` | iOS 15+ |
-| `alert(item:content:)` | `alert(_:isPresented:presenting:actions:message:)` | iOS 15+ |
+| `alert(item:content:)` | `alert(_:item:actions:message:)` / `alert(error:actions:message:)` (SDK 27+, back-deploys iOS 15+); or `alert(_:isPresented:presenting:actions:message:)` (earlier toolchains) | iOS 15+ |
 | `PreviewProvider` | `#Preview` | Back-deploys (Xcode 15+) |
 | `previewLayout(_:)` | `#Preview` traits such as `.sizeThatFitsLayout` or `.fixedLayout(width:height:)` | iOS 17+ |
+| `previewInterfaceOrientation(_:)` | `#Preview(traits: .landscapeLeft)` or other orientation traits | iOS 17+ |
+| `previewDisplayName(_:)` | `#Preview("Name")` | Back-deploys (Xcode 15+) |
+| `previewContext(_:)` | `#Preview` with WidgetKit timeline provider or entries | Back-deploys (Xcode 15+) |
 | `previewDevice(_:)` | Device picker in the Xcode preview canvas | Xcode 15+ |
+| `Text` `+` `Text` concatenation | String interpolation (`Text("Hello, \(name)!")`) | Deprecated in iOS 26+ (interpolation iOS 13+) |
+| `accessibilityShowButtonShapes` | No direct SwiftUI replacement documented | Deprecated |
+| `complicationForeground()` / `complicationRenderingMode` (watchOS) | WidgetKit complications | watchOS 9+ |
 | `autocapitalization(_:)` | `textInputAutocapitalization(_:)` | iOS 15+ |
 | `accessibility(label:)` etc. | `accessibilityLabel()` etc. | iOS 15+ |
 | `TextField` `onCommit`/`onEditingChanged` | `onSubmit` + `focused` | iOS 15+ |
@@ -639,7 +666,7 @@ These APIs are from the beta iOS 27.1 SDK. Gate runtime use with `#available(iOS
 | `searchable(..., suggestions:)` builder overloads | `searchable(...)` plus `searchSuggestions { ... }` | iOS 16+ / macOS 13+ |
 | `ScrollView(..., showsIndicators:)` | `ScrollView(...)` plus `scrollIndicators(_:axes:)` | iOS 16+ / macOS 13+ |
 | Eager `NavigationLink(destination:)` initializers | Closure destination or value-based navigation | SDK 27 soft-deprecated |
-| String type identifiers in paste/drop APIs | `UTType`-based overloads | SDK 27 soft-deprecated |
+| String type identifiers in paste/drop APIs (`PasteButton`, `onPasteCommand`, `onInsert`, `onDrop`, `DropInfo.hasItemsConforming`) | `UTType`-based overloads | Deprecated (`onDrop` / `PasteButton`) / SDK 27 soft-deprecated |
 | Coordinate-space overloads taking `CoordinateSpace` | `CoordinateSpaceProtocol` overloads | iOS 17+ / macOS 14+ |
 | Style initializers with `tint:` | Apply `View.tint(_:)` | SDK 27 soft-deprecated |
 | Inset/bordered list or table styles with `alternatesRowBackgrounds:` | Base style plus `alternatingRowBackgrounds()` | SDK 27 soft-deprecated |
